@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#14213d">
+<title>Correcteur QCM</title>
+<style>
+/* VOICE : outil de classe, sobre et rapide, lisible d'un coup d'œil
+   IDEA : la grille réponse papier, ses repères noirs et ses cases
+   PICTURE : la vue caméra elle-même, avec les cases lues dessinées dessus
+   COLOUR and TYPE : encre bleu nuit, papier blanc, vert juste / rouge faux ; police système
+   LAYOUT : une colonne pour téléphone, caméra en haut, notes en dessous */
+:root{--ink:#14213d;--paper:#fff;--bg:#eef1f6;--mut:#5b6578;--ok:#1f9d55;--ko:#d64541;--acc:#2f6fe4;--line:#d9dee8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+button{font:inherit;border:0;border-radius:12px;padding:12px 16px;min-height:46px;cursor:pointer;background:var(--paper);color:var(--ink);box-shadow:0 0 0 1px var(--line) inset}
+button.pri{background:var(--acc);color:#fff;box-shadow:none;font-weight:600}
+button.dan{color:var(--ko)}
+button:disabled{opacity:.45}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.hid{display:none!important}
+main{max-width:640px;margin:0 auto;padding:12px 12px 40px}
+h1{font-size:24px;margin:8px 0 4px}
+.card{background:var(--paper);border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 1px 3px rgba(20,33,61,.08)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row>button{flex:1 1 140px}
+label.f{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+label.f:last-of-type{border:0}
+input[type=number]{width:84px;font:inherit;font-size:16px;padding:8px;border:1px solid var(--line);border-radius:10px;text-align:right}
+.mut{color:var(--mut);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<!-- ============ Réglages ============ -->
+<section id="setup">
+<style>
+.hero{display:flex;gap:14px;align-items:center}
+.hero svg{flex:none}
+</style>
+<div class="hero">
+  <svg width="56" height="64" viewBox="0 0 56 64" aria-hidden="true"><rect x="1" y="1" width="54" height="62" rx="4" fill="#fff" stroke="#c9d0dc"/><rect x="5" y="5" width="7" height="7" fill="#14213d"/><rect x="44" y="5" width="7" height="7" fill="#14213d"/><rect x="5" y="52" width="7" height="7" fill="#14213d"/><rect x="44" y="52" width="7" height="7" fill="#14213d"/><g fill="none" stroke="#9aa4b5"><circle cx="20" cy="22" r="3.5"/><circle cx="30" cy="22" r="3.5"/><circle cx="40" cy="22" r="3.5"/><circle cx="20" cy="32" r="3.5"/><circle cx="40" cy="32" r="3.5"/><circle cx="30" cy="42" r="3.5"/><circle cx="40" cy="42" r="3.5"/></g><circle cx="30" cy="32" r="3.5" fill="#2f6fe4"/><circle cx="20" cy="42" r="3.5" fill="#2f6fe4"/></svg>
+  <div><h1>Correcteur QCM</h1><div class="mut">Lecture des grilles à la caméra. Aucune image n'est enregistrée ni envoyée.</div></div>
+</div>
+<div class="card" id="resume"></div>
+<div class="card">
+  <label class="f">Nombre de questions <input type="number" id="nq" min="1" max="20" value="10"></label>
+  <label class="f">Nombre de sujets différents <input type="number" id="ns" min="1" max="4" value="1"></label>
+  <label class="f">Bonne réponse <input type="number" id="pOk" step="0.25" value="1"></label>
+  <label class="f">Mauvaise réponse <input type="number" id="pKo" step="0.25" value="0"></label>
+  <label class="f">Sans réponse ou plusieurs cases <input type="number" id="pNo" step="0.25" value="0"></label>
+  <p class="mut" id="gridHint"></p>
+</div>
+<div class="row">
+  <button class="pri" id="bScanKey">Scanner les corrigés</button>
+  <button id="bTypeKey">Saisir les corrigés</button>
+</div>
+</section>
+
+<!-- ============ Caméra ============ -->
+<section id="cam" class="hid">
+<style>
+.vwrap{position:relative;background:#0b1224;border-radius:16px;overflow:hidden;max-height:58vh;display:flex;justify-content:center}
+.vwrap video,.vwrap canvas{display:block;width:100%;height:auto;max-height:58vh;object-fit:contain}
+.vwrap canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.banner{position:absolute;left:10px;right:10px;top:10px;background:rgba(11,18,36,.78);color:#fff;border-radius:12px;padding:8px 12px;font-weight:600;text-align:center}
+.banner.go{background:rgba(31,157,85,.92)}
+.tools{position:absolute;right:10px;bottom:10px;display:flex;gap:8px}
+.tools button{background:rgba(11,18,36,.7);color:#fff;box-shadow:none;min-height:40px;padding:8px 12px;font-size:14px}
+.last{display:flex;align-items:baseline;gap:12px;justify-content:space-between}
+.last .big{font-size:44px;font-weight:700;line-height:1}
+.last .big small{font-size:20px;color:var(--mut);font-weight:600}
+</style>
+<div class="vwrap">
+  <video id="video" playsinline muted autoplay></video>
+  <canvas id="ov"></canvas>
+  <div class="banner" id="banner">Démarrage de la caméra…</div>
+  <div class="tools"><button id="bTorch" class="hid">Lampe</button><button id="bBack">Réglages</button></div>
+</div>
+<div class="card last" id="lastCard">
+  <div><div class="mut" id="lastLbl">Aucune copie lue</div><div class="big" id="lastScore">–</div></div>
+  <div class="mut" id="avg"></div>
+</div>
+</section>
+
+<!-- ============ Résultats ============ -->
+<section id="res" class="hid">
+<style>
+.list{list-style:none;margin:0;padding:0}
+.list li{display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.list li:last-child{border:0}
+.list .n{width:72px;font-weight:600}
+.list .ans{flex:1;font-family:ui-monospace,Consolas,monospace;font-size:13px;letter-spacing:.5px;overflow-wrap:anywhere}
+.list .sc{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ans .k{color:var(--ok)}.ans .x{color:var(--ko);font-weight:700}
+.empty{color:var(--mut);padding:8px 0}
+.msg{font-size:14px;color:var(--ok);min-height:20px;margin-top:6px}
+</style>
+<div class="card">
+  <div class="row" style="justify-content:space-between"><strong id="resTitle">Notes</strong><span class="mut">Touchez une copie pour la corriger</span></div>
+  <ul class="list" id="list"></ul>
+</div>
+<div class="row">
+  <button class="pri" id="bShare">Partager le CSV</button>
+  <button id="bCopy">Copier les notes</button>
+</div>
+<div class="msg" id="msg"></div>
+<div class="card"><strong>Corrigés</strong> <span class="mut">touchez un sujet pour voir ou modifier son corrigé</span><div class="row" id="keys" style="margin-top:10px"></div></div>
+<div class="row" style="margin-top:8px">
+  <button id="bUndo">Supprimer la dernière copie</button>
+  <button class="dan" id="bNew">Nouvelle série</button>
+</div>
+</section>
+
+<!-- ============ Éditeur de grille ============ -->
+<div id="ed" class="hid">
+<style>
+#ed{position:fixed;inset:0;background:rgba(11,18,36,.55);display:flex;align-items:flex-end;justify-content:center;z-index:9}
+.sheet{background:var(--paper);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:2px 18px;margin:10px 0}
+.q{display:flex;align-items:center;gap:6px;padding:3px 0}
+.q b{width:30px;text-align:right;font-variant-numeric:tabular-nums}
+.q button{flex:1;min-height:40px;padding:6px 0;border-radius:50px;font-weight:600}
+.q button.on{background:var(--ink);color:#fff;box-shadow:none}
+.q.err b{color:var(--ko)}
+.q button.good{box-shadow:0 0 0 2px var(--ok) inset}
+</style>
+<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="edTitle">
+  <strong id="edTitle"></strong>
+  <div class="mut" id="edSub"></div>
+  <div class="grid" id="edGrid"></div>
+  <div class="row">
+    <button class="pri" id="edOk">Valider</button>
+    <button id="edAlt"></button>
+    <button id="edCancel">Annuler</button>
+  </div>
+</div>
+</div>
+
+</main>
+<canvas id="proc" class="hid"></canvas>
+<script>
+// ===== Moteur de lecture OMR (pur, sans DOM) =====
+// Grilles : une colonne de 10 questions (10q) ou deux colonnes (20q). Unités : mm, origine = centre du repère haut-gauche.
+function makeLayout(nq) {
+  const cols = nq > 10 ? 2 : 1, DX = 72;
+  const XS = [], LX = [];
+  for (let c = 0; c < cols; c++) { const o = c * DX; XS.push([30, 44, 58, 72].map(x => x + o)); LX.push(14 + o); }
+  const W = cols === 1 ? 88 : 160;
+  return { OFF: [-9, -3, 3, 9], BARW: 18, nq: cols * 10, cols, W, H: 108, M: 10, XS, LX, Y0: 18, DY: 9, R: 3.25 };
+}
+// position de la question q (0..) : [colonne, ligne]
+const qPos = (L, q) => [Math.floor(q / 10), q % 10];
+
+function toGray(rgba, n) {
+  const g = new Uint8Array(n);
+  for (let i = 0, j = 0; i < n; i++, j += 4) {
+    const r = rgba[j], gg = rgba[j + 1], b = rgba[j + 2];
+    g[i] = r < gg ? (r < b ? r : b) : (gg < b ? gg : b);
+  }
+  return g;
+}
+
+// binaire « sombre » par seuil adaptatif (moyenne locale via image intégrale)
+function binarize(g, w, h) {
+  const W1 = w + 1, I = new Float64Array(W1 * (h + 1));
+  for (let y = 0; y < h; y++) {
+    let s = 0;
+    for (let x = 0; x < w; x++) { s += g[y * w + x]; I[(y + 1) * W1 + x + 1] = I[y * W1 + x + 1] + s; }
+  }
+  const rad = Math.max(8, Math.round(Math.max(w, h) / 14)), out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - rad), y1 = Math.min(h, y + rad + 1);
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.max(0, x - rad), x1 = Math.min(w, x + rad + 1);
+      const sum = I[y1 * W1 + x1] - I[y0 * W1 + x1] - I[y1 * W1 + x0] + I[y0 * W1 + x0];
+      const mean = sum / ((x1 - x0) * (y1 - y0));
+      out[y * w + x] = g[y * w + x] < mean * 0.7 ? 1 : 0;
+    }
+  }
+  return out;
+}
+
+// composantes connexes ; retourne les blobs plausibles comme repères
+function findBlobs(bin, w, h) {
+  const lab = new Int32Array(w * h), stack = new Int32Array(w * h), blobs = [];
+  const minS = Math.max(6, Math.min(w, h) * 0.02), maxS = Math.max(w, h) * 0.2;
+  let id = 0;
+  for (let p = 0; p < w * h; p++) {
+    if (!bin[p] || lab[p]) continue;
+    id++;
+    let sp = 0, area = 0, sx = 0, sy = 0, x0 = w, x1 = 0, y0 = h, y1 = 0;
+    stack[sp++] = p; lab[p] = id;
+    while (sp) {
+      const q = stack[--sp], x = q % w, y = (q - x) / w;
+      area++; sx += x; sy += y;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      if (x > 0 && bin[q - 1] && !lab[q - 1]) { lab[q - 1] = id; stack[sp++] = q - 1; }
+      if (x < w - 1 && bin[q + 1] && !lab[q + 1]) { lab[q + 1] = id; stack[sp++] = q + 1; }
+      if (y > 0 && bin[q - w] && !lab[q - w]) { lab[q - w] = id; stack[sp++] = q - w; }
+      if (y < h - 1 && bin[q + w] && !lab[q + w]) { lab[q + w] = id; stack[sp++] = q + w; }
+    }
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    if (bw < minS || bh < minS || bw > maxS || bh > maxS) continue;
+    if (bw / bh > 1.8 || bh / bw > 1.8) continue;
+    if (area / (bw * bh) < 0.5) continue;
+    if (x0 === 0 || y0 === 0 || x1 === w - 1 || y1 === h - 1) continue;
+    blobs.push({ x: sx / area, y: sy / area, area });
+  }
+  blobs.sort((a, b) => b.area - a.area);
+  return blobs.slice(0, 9);
+}
+
+// homographie feuille(mm) -> image(px), 4 correspondances
+function homography(src, dst) {
+  const A = [], b = [];
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = src[i], [u, v] = dst[i];
+    A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u);
+    A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v);
+  }
+  for (let c = 0; c < 8; c++) {
+    let piv = c;
+    for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r;
+    [A[c], A[piv]] = [A[piv], A[c]]; [b[c], b[piv]] = [b[piv], b[c]];
+    if (Math.abs(A[c][c]) < 1e-12) return null;
+    for (let r = 0; r < 8; r++) {
+      if (r === c) continue;
+      const f = A[r][c] / A[c][c];
+      for (let k = c; k < 8; k++) A[r][k] -= f * A[c][k];
+      b[r] -= f * b[c];
+    }
+  }
+  const h = b.map((v, i) => v / A[i][i]);
+  return (x, y) => { const d = h[6] * x + h[7] * y + 1; return [(h[0] * x + h[1] * y + h[2]) / d, (h[3] * x + h[4] * y + h[5]) / d]; };
+}
+
+function px(g, w, h, x, y) {
+  const xi = Math.round(x), yi = Math.round(y);
+  if (xi < 0 || yi < 0 || xi >= w || yi >= h) return -1;
+  return g[yi * w + xi];
+}
+// moyenne d'un petit disque (mm) autour d'un point de la feuille
+function meanAt(g, w, h, T, x, y, r) {
+  let s = 0, n = 0;
+  for (let dy = -r; dy <= r; dy += 0.5) for (let dx = -r; dx <= r; dx += 0.5) {
+    if (dx * dx + dy * dy > r * r) continue;
+    const [u, v] = T(x + dx, y + dy), val = px(g, w, h, u, v);
+    if (val < 0) return -1;
+    s += val; n++;
+  }
+  return s / n;
+}
+
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+// essaie de reconnaître une grille ; renvoie null ou {corners, T, answers, fracs}
+function detectSheet(g, w, h, L) {
+  const bin = binarize(g, w, h), blobs = findBlobs(bin, w, h);
+  if (blobs.length < 4) return null;
+  let best = null;
+  const n = blobs.length;
+  for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) for (let c = b + 1; c < n; c++) for (let d = c + 1; d < n; d++) {
+    const q = [blobs[a], blobs[b], blobs[c], blobs[d]];
+    const areas = q.map(o => o.area), amax = Math.max(...areas), amin = Math.min(...areas);
+    if (amax > 2.5 * amin) continue;
+    const cx = q.reduce((s, o) => s + o.x, 0) / 4, cy = q.reduce((s, o) => s + o.y, 0) / 4;
+    q.sort((p, r) => Math.atan2(p.y - cy, p.x - cx) - Math.atan2(r.y - cy, r.x - cx));
+    // convexité
+    let sign = 0, ok = true;
+    for (let i = 0; i < 4; i++) {
+      const p0 = q[i], p1 = q[(i + 1) % 4], p2 = q[(i + 2) % 4];
+      const cr = (p1.x - p0.x) * (p2.y - p1.y) - (p1.y - p0.y) * (p2.x - p1.x);
+      if (!sign) sign = Math.sign(cr); else if (Math.sign(cr) !== sign) ok = false;
+    }
+    if (!ok) continue;
+    const side = Math.sqrt((amax + amin) / 2);
+    for (let k = 0; k < 4; k++) {
+      const P = [q[k], q[(k + 1) % 4], q[(k + 2) % 4], q[(k + 3) % 4]]; // TL TR BR BL
+      const top = dist(P[0], P[1]), bot = dist(P[3], P[2]), lef = dist(P[0], P[3]), rig = dist(P[1], P[2]);
+      const ratio = (lef + rig) / (top + bot);
+      const er = L.H / L.W;
+      if (ratio < er * 0.72 || ratio > er * 1.45) continue;
+      const rel = side / ((top + bot) / 2) * L.W / L.M;
+      if (rel < 0.55 || rel > 1.7) continue;
+      if (top / bot > 1.6 || bot / top > 1.6 || lef / rig > 1.6 || rig / lef > 1.6) continue;
+      const T = homography([[0, 0], [L.W, 0], [L.W, L.H], [0, L.H]], P.map(o => [o.x, o.y]));
+      if (!T) continue;
+      // barre du haut : sert à l'orientation ET code le sujet par sa position (décalage de 6 mm entre sujets)
+      const paper = Math.max(meanAt(g, w, h, T, L.W / 2 + 5, 5, 1.2), meanAt(g, w, h, T, L.W / 2, L.H - 3, 1.5));
+      const opp = meanAt(g, w, h, T, L.W / 2, L.H, 1);
+      if (paper < 0 || opp < 0 || opp < paper * 0.6) continue;
+      const ref = Math.max(paper, opp), prof = [];
+      let bad = false;
+      for (let x = L.W / 2 - 21; x <= L.W / 2 + 21 + 1e-9; x += 1.5) { const m = meanAt(g, w, h, T, x, 0, 0.6); if (m < 0) { bad = true; break; } prof.push([x, m < ref * 0.5]); }
+      if (bad) continue;
+      const darkX = prof.filter(p => p[1]).map(p => p[0]);
+      if (!darkX.length) continue;
+      const first = darkX[0], last = darkX[darkX.length - 1], len = last - first;
+      if (len < 12 || len > 22) continue;
+      if (prof.some(p => !p[1] && p[0] > first && p[0] < last)) continue;   // une seule barre continue
+      const c = (first + last) / 2;
+      let variant = -1, dmin = 99;
+      L.OFF.forEach((o, i) => { const d = Math.abs(c - (L.W / 2 + o)); if (d < dmin) { dmin = d; variant = i; } });
+      if (dmin > 2.2) continue;
+      // cohérence : taille prédite des repères = taille observée, et repères bien noirs
+      let coh = true;
+      const corners = [[0, 0], [L.W, 0], [L.W, L.H], [0, L.H]];
+      for (let i = 0; i < 4 && coh; i++) {
+        const [cx2, cy2] = corners[i];
+        const a1 = T(cx2 - L.M / 2, cy2), a2 = T(cx2 + L.M / 2, cy2), b1 = T(cx2, cy2 - L.M / 2), b2 = T(cx2, cy2 + L.M / 2);
+        const pred = Math.hypot(a2[0] - a1[0], a2[1] - a1[1]) * Math.hypot(b2[0] - b1[0], b2[1] - b1[1]);
+        const rr = P[i].area / pred;
+        if (rr < 0.55 || rr > 1.6) coh = false;
+        const m = meanAt(g, w, h, T, cx2, cy2, 2.5);
+        if (m < 0 || m > paper * 0.5) coh = false;
+      }
+      if (!coh) continue;
+      const score = amin + amax;
+      if (!best || score > best.score) best = { score, P, T, variant };
+    }
+  }
+  if (!best) return null;
+  return Object.assign(readBubbles(g, w, h, best.T, L), { variant: best.variant, corners: best.P.map(o => [o.x, o.y]), T: best.T });
+}
+
+function readBubbles(g, w, h, T, L) {
+  const answers = [], fracs = [], r = L.R * 0.72;
+  for (let qi = 0; qi < L.nq; qi++) {
+    const [c, row] = qPos(L, qi), y = L.Y0 + row * L.DY, xs = L.XS[c];
+    // référence papier : zones blanches entre les cases de la ligne
+    const refs = [xs[0] - 7, xs[0] + 7, xs[1] + 7, xs[2] + 7, xs[3] + 7].map(x => meanAt(g, w, h, T, x, y, 1.2)).filter(v => v >= 0).sort((a, b) => b - a);
+    const paper = refs.length ? (refs[0] + (refs[1] ?? refs[0])) / 2 : 200;
+    const thr = paper * 0.62;
+    const f = xs.map(x => {
+      let dark = 0, n = 0;
+      for (let dy = -r; dy <= r; dy += 0.4) for (let dx = -r; dx <= r; dx += 0.4) {
+        if (dx * dx + dy * dy > r * r) continue;
+        const [u, v] = T(x + dx, y + dy), val = px(g, w, h, u, v);
+        if (val < 0) continue;
+        n++; if (val < thr) dark++;
+      }
+      return n ? dark / n : 0;
+    });
+    const order = f.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]);
+    let ans;
+    if (order[0][0] < 0.15) ans = -1;                                            // vide
+    else if (order[1][0] >= 0.15 && order[1][0] > 0.5 * order[0][0]) ans = -2;   // plusieurs cases
+    else ans = order[0][1];
+    answers.push(ans); fracs.push(f);
+  }
+  return { answers, fracs };
+}
+
+if (typeof module !== 'undefined') module.exports = { makeLayout, qPos, toGray, detectSheet, homography };
+
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const LET = 'ABCD';
+const STORE = 'correcteur-qcm.v3';
+let S = { nq: 10, ns: 1, pts: { ok: 1, ko: 0, no: 0 }, keys: [null, null, null, null], copies: [] };
+try { const s = JSON.parse(localStorage.getItem(STORE)); if (s && s.nq && s.keys) S = s; } catch (e) {}
+const SUJ = v => 'sujet ' + (v + 1);
+const haveKeys = () => S.keys.slice(0, S.ns).every(Boolean);
+const missingKey = () => S.keys.slice(0, S.ns).findIndex(k => !k);
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch (e) {} };
+
+let mode = 'setup'; // setup | key | copies
+let stream = null, track = null, wake = null, audio = null, running = false, paused = false;
+let lastSig = '', stable = 0, absent = 0, locked = false;
+
+// ---------- calcul des notes ----------
+const fmt = x => (Math.round(x * 100) / 100).toString().replace('.', ',');
+const maxPts = () => S.nq * S.pts.ok;
+function scoreWith(ans, key) {
+  let s = 0;
+  for (let i = 0; i < S.nq; i++) {
+    const a = ans[i];
+    s += a < 0 ? S.pts.no : (a === key[i] ? S.pts.ok : S.pts.ko);
+  }
+  return s;
+}
+const score = cp => scoreWith(cp.ans, S.keys[cp.v] || []);
+const on20 = s => maxPts() > 0 ? s * 20 / maxPts() : 0;
+const letter = a => a === -1 ? '–' : a === -2 ? '*' : LET[a];
+
+// ---------- écran réglages ----------
+function showSetup() {
+  mode = 'setup'; stopCam();
+  $('setup').classList.remove('hid'); $('cam').classList.add('hid'); $('res').classList.add('hid');
+  $('nq').value = S.nq; $('ns').value = S.ns; $('pOk').value = S.pts.ok; $('pKo').value = S.pts.ko; $('pNo').value = S.pts.no;
+  hint();
+  const r = $('resume');
+  if (haveKeys() && S.copies.length) {
+    r.innerHTML = `<div class="row" style="justify-content:space-between"><div><strong>Série en cours</strong><div class="mut">${S.copies.length} copie(s) corrigée(s), ${S.nq} questions, ${S.ns} sujet(s)</div></div><button class="pri" id="bResume">Reprendre</button></div>`;
+    $('bResume').onclick = () => startCopies();
+    r.classList.remove('hid');
+  } else r.classList.add('hid');
+}
+function hint() {
+  const n = +$('nq').value || 10;
+  $('gridHint').textContent = n <= 10 ? 'Utilisez la grille « 10 questions ».' : 'Utilisez la grille « 20 questions ». Les cases au-delà de la question ' + n + ' sont ignorées.';
+}
+function readSettings() {
+  const n = Math.max(1, Math.min(20, Math.round(+$('nq').value || 10)));
+  const ns = Math.max(1, Math.min(4, Math.round(+$('ns').value || 1)));
+  const pts = { ok: +$('pOk').value || 0, ko: +$('pKo').value || 0, no: +$('pNo').value || 0 };
+  if (n !== S.nq) { S.keys = [null, null, null, null]; S.copies = []; }
+  if (ns < S.ns) { for (let v = ns; v < 4; v++) S.keys[v] = null; S.copies = S.copies.filter(c => c.v < ns); }
+  S.nq = n; S.ns = ns; S.pts = pts; save();
+}
+$('nq').oninput = hint;
+$('bScanKey').onclick = () => { readSettings(); unlockAudio(); if (haveKeys()) S.keys = [null, null, null, null]; mode = 'key'; locked = false; openCam(); };
+$('bTypeKey').onclick = () => { readSettings(); unlockAudio(); typeKeys(0); };
+
+// ---------- éditeur ----------
+let edState = null;
+function openEditor(o) {
+  edState = o;
+  $('edTitle').textContent = o.title; $('edSub').textContent = o.sub || '';
+  $('edAlt').textContent = o.altLabel || ''; $('edAlt').classList.toggle('hid', !o.altLabel);
+  if (o.alt === 'del') $('edAlt').classList.add('dan'); else $('edAlt').classList.remove('dan');
+  drawEditor(); $('ed').classList.remove('hid'); paused = true;
+}
+function drawEditor() {
+  const o = edState;
+  $('edGrid').innerHTML = o.ans.map((a, i) => `<div class="q${o.needAll && a < 0 ? ' err' : ''}"><b>${i + 1}</b>${[0, 1, 2, 3].map(c =>
+    `<button data-q="${i}" data-c="${c}" class="${a === c ? 'on' : ''}${o.key && o.key[i] === c ? ' good' : ''}" aria-pressed="${a === c}">${LET[c]}</button>`).join('')}</div>`).join('');
+  const ok = !o.needAll || o.ans.every(a => a >= 0);
+  $('edOk').disabled = !ok;
+  if (o.key) $('edSub').textContent = `Note : ${fmt(scoreWith(o.ans, o.key))} / ${fmt(maxPts())}  ·  contour vert = bonne réponse`;
+}
+$('edGrid').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const q = +b.dataset.q, c = +b.dataset.c;
+  edState.ans[q] = edState.ans[q] === c ? -1 : c; drawEditor();
+};
+const closeEd = () => { $('ed').classList.add('hid'); edState = null; paused = false; resetStable(); };
+$('edOk').onclick = () => { const o = edState; closeEd(); o.onOk(o.ans); };
+$('edAlt').onclick = () => { const o = edState; closeEd(); o.onAlt(); };
+$('edCancel').onclick = () => { const o = edState; closeEd(); o.onCancel && o.onCancel(); };
+
+// corrigé d'un sujet : lu à la caméra (fromScan) ou saisi / modifié à la main
+function editKey(v, ans, fromScan, then) {
+  openEditor({
+    title: (fromScan ? 'Corrigé lu : ' : 'Corrigé du ') + SUJ(v), ans: ans.slice(0, S.nq).map(a => a < 0 ? -1 : a), needAll: true,
+    sub: fromScan ? 'Vérifiez. Touchez une lettre pour corriger. Chaque question doit avoir une réponse.' : 'Touchez la bonne réponse de chaque question.',
+    altLabel: fromScan ? 'Rescanner' : null,
+    onOk: a => { S.keys[v] = a; save(); renderRes(); then(); },
+    onAlt: () => { mode = 'key'; locked = false; },
+    onCancel: () => { if (!haveKeys() && mode !== 'copies') showSetup(); }
+  });
+}
+// après un corrigé scanné : sujet suivant ou passage aux copies
+function afterScannedKey() {
+  const m = missingKey();
+  if (m < 0) { startCopies(); return; }
+  mode = 'key'; locked = true;
+  setBanner(`Corrigé enregistré. Retirez-le et passez le corrigé du ${SUJ(m)}`, true);
+}
+function typeKeys(v) {
+  if (v >= S.ns) { startCopies(); return; }
+  editKey(v, S.keys[v] || Array(S.nq).fill(-1), false, () => typeKeys(v + 1));
+}
+
+// ---------- caméra ----------
+async function openCam() {
+  $('setup').classList.add('hid'); $('cam').classList.remove('hid');
+  $('res').classList.toggle('hid', mode !== 'copies');
+  $('lastCard').classList.toggle('hid', mode !== 'copies');
+  resetStable(); if (!locked) setBanner(mode === 'key' ? keyPrompt() : 'Placez une copie sous la caméra');
+  if (stream) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    setBanner('Caméra indisponible : ouvrez cette page en https dans Chrome ou Safari.'); return;
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 960 } } });
+  } catch (e) { setBanner("Accès à la caméra refusé. Autorisez-le dans le navigateur, puis rechargez la page."); return; }
+  const v = $('video'); v.srcObject = stream; await v.play().catch(() => {});
+  track = stream.getVideoTracks()[0];
+  try { const cap = track.getCapabilities ? track.getCapabilities() : {}; if (cap.torch) $('bTorch').classList.remove('hid'); } catch (e) {}
+  try { wake = await navigator.wakeLock?.request('screen'); } catch (e) {}
+  running = true; loop();
+}
+function stopCam() {
+  running = false;
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; track = null;
+  try { wake && wake.release(); } catch (e) {} wake = null;
+  $('bTorch').classList.add('hid');
+}
+let torch = false;
+$('bTorch').onclick = async () => { torch = !torch; try { await track.applyConstraints({ advanced: [{ torch }] }); } catch (e) {} };
+$('bBack').onclick = showSetup;
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState === 'visible' && running) { try { wake = await navigator.wakeLock?.request('screen'); } catch (e) {} }
+});
+const keyPrompt = () => { const m = missingKey(); return S.ns === 1 ? 'Placez le CORRIGÉ sous la caméra' : `Placez le CORRIGÉ du ${SUJ(m < 0 ? 0 : m)} sous la caméra`; };
+const setBanner = (t, go) => { const b = $('banner'); b.textContent = t; b.classList.toggle('go', !!go); };
+const resetStable = () => { lastSig = ''; stable = 0; };
+
+// ---------- boucle de lecture ----------
+let lastT = 0;
+function loop(t = 0) {
+  if (!running) return;
+  requestAnimationFrame(loop);
+  if (paused || t - lastT < 85) return;
+  lastT = t;
+  const vid = $('video'); if (!vid.videoWidth) return;
+  const sc = Math.min(1, 960 / Math.max(vid.videoWidth, vid.videoHeight));
+  const w = Math.round(vid.videoWidth * sc), h = Math.round(vid.videoHeight * sc);
+  const pc = $('proc'), ov = $('ov');
+  if (pc.width !== w) { pc.width = w; pc.height = h; ov.width = w; ov.height = h; }
+  const ctx = pc.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(vid, 0, 0, w, h);
+  const g = toGray(ctx.getImageData(0, 0, w, h).data, w * h);
+  const L = makeLayout(S.nq);
+  const r = detectSheet(g, w, h, L);
+  // l'image n'est conservée nulle part : seules les réponses lues sont gardées
+  draw(r, L, w, h);
+  if (!r) {
+    absent++; stable = 0;
+    if (absent >= 4) locked = false;
+    if (!locked) setBanner(mode === 'key' ? keyPrompt() : `Copie ${S.copies.length + 1} : placez la grille sous la caméra`);
+    return;
+  }
+  absent = 0;
+  const v = r.variant;
+  if (v < 0) { stable = 0; if (!locked) setBanner('Code du sujet illisible : cadrez la grille entière'); return; }
+  if (v >= S.ns) { stable = 0; if (!locked) setBanner(`Grille du ${SUJ(v)}, mais la série compte ${S.ns} sujet(s) : changez le réglage`); return; }
+  const ans = r.answers.slice(0, S.nq), sig = v + ':' + ans.join();
+  if (sig === lastSig) stable++; else { lastSig = sig; stable = 1; }
+  if (locked) return;
+  setBanner('Lecture… ne bougez plus');
+  if (stable < 4) return;
+  if (mode === 'copies' && !S.keys[v]) { setBanner(`Pas de corrigé pour le ${SUJ(v)} : ajoutez-le dans « Corrigés »`); return; }
+  locked = true; beep();
+  if (mode === 'key') { editKey(v, ans, true, afterScannedKey); return; }
+  const cp = { v, ans }; S.copies.push(cp); save();
+  const s = score(cp);
+  setBanner(`Copie ${S.copies.length}${S.ns > 1 ? ' (' + SUJ(v) + ')' : ''} : ${fmt(s)} / ${fmt(maxPts())}. Retirez la feuille`, true);
+  renderRes();
+}
+function draw(r, L, w, h) {
+  const c = $('ov').getContext('2d');
+  c.clearRect(0, 0, w, h);
+  if (!r) return;
+  const T = r.T, k = Math.max(w, h) / 600, key = r.variant >= 0 ? S.keys[r.variant] : null;
+  c.lineWidth = 3 * k; c.strokeStyle = '#2f6fe4';
+  c.beginPath(); r.corners.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.stroke();
+  for (let q = 0; q < S.nq; q++) {
+    const [col, row] = qPos(L, q), y = L.Y0 + row * L.DY, a = r.answers[q];
+    L.XS[col].forEach((x, i) => {
+      const [u, v] = T(x, y), [u2] = T(x + L.R, y), rad = Math.abs(u2 - u) + 2;
+      let col2 = null;
+      if (mode === 'key') { if (a === i) col2 = '#2f6fe4'; }
+      else if (key) {
+        if (a === i) col2 = i === key[q] ? '#1f9d55' : '#d64541';
+        else if (a === -2 && r.fracs[q][i] > 0.15) col2 = '#d64541';
+        else if (i === key[q]) { c.setLineDash([4 * k, 3 * k]); c.strokeStyle = '#1f9d55'; c.lineWidth = 2 * k; c.beginPath(); c.arc(u, v, rad, 0, 7); c.stroke(); c.setLineDash([]); }
+      }
+      if (col2) { c.strokeStyle = col2; c.lineWidth = 4 * k; c.beginPath(); c.arc(u, v, rad, 0, 7); c.stroke(); }
+    });
+  }
+}
+
+// ---------- son ----------
+function unlockAudio() { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {} }
+function beep() {
+  try { navigator.vibrate && navigator.vibrate(60); } catch (e) {}
+  if (!audio) return;
+  try { const o = audio.createOscillator(), gn = audio.createGain(); o.frequency.value = 1050; gn.gain.value = .15; o.connect(gn).connect(audio.destination); o.start(); o.stop(audio.currentTime + .12); } catch (e) {}
+}
+
+// ---------- résultats ----------
+function startCopies() { mode = 'copies'; renderRes(); openCam(); if (locked) setBanner('Corrigés prêts. Retirez la feuille, puis passez les copies', true); }
+function renderRes() {
+  const n = S.copies.length;
+  $('resTitle').textContent = `Notes : ${n} copie${n > 1 ? 's' : ''}`;
+  $('list').innerHTML = n ? S.copies.map((cp, i) => {
+    const s = score(cp), key = S.keys[cp.v] || [];
+    const ans = cp.ans.map((a, q) => `<span class="${a === key[q] ? 'k' : 'x'}">${letter(a)}</span>`).join('');
+    return `<li data-i="${i}"><span class="n">Copie ${i + 1}${S.ns > 1 ? '<br><span class="mut">' + SUJ(cp.v) + '</span>' : ''}</span><span class="ans">${ans}</span><span class="sc">${fmt(s)}/${fmt(maxPts())}</span></li>`;
+  }).reverse().join('') : '<li class="empty">Les notes apparaîtront ici au fil des copies.</li>';
+  if (n) {
+    const last = S.copies[n - 1], s = score(last);
+    $('lastLbl').textContent = `Copie ${n}` + (S.ns > 1 ? ` · ${SUJ(last.v)}` : '');
+    $('lastScore').innerHTML = `${fmt(s)} <small>/ ${fmt(maxPts())}</small>`;
+    const m = S.copies.reduce((t, c) => t + score(c), 0) / n;
+    $('avg').textContent = `Moyenne ${fmt(m)} / ${fmt(maxPts())}` + (maxPts() !== 20 ? ` (${fmt(on20(m))} / 20)` : '');
+  } else { $('lastLbl').textContent = 'Aucune copie lue'; $('lastScore').textContent = '–'; $('avg').textContent = ''; }
+  $('keys').innerHTML = Array.from({ length: S.ns }, (_, v) => {
+    const c = S.copies.filter(x => x.v === v);
+    const moy = c.length ? ` · moy. ${fmt(c.reduce((t, x) => t + score(x), 0) / c.length)}` : '';
+    return `<button data-v="${v}">${S.keys[v] ? '' : 'À saisir : '}Sujet ${v + 1}<br><span class="mut">${c.length} copie(s)${moy}</span></button>`;
+  }).join('');
+  $('bUndo').disabled = !n; $('bShare').disabled = !n; $('bCopy').disabled = !n;
+}
+$('list').onclick = e => {
+  const li = e.target.closest('li[data-i]'); if (!li) return;
+  const i = +li.dataset.i;
+  openEditor({
+    title: `Copie ${i + 1}` + (S.ns > 1 ? ` · ${SUJ(S.copies[i].v)}` : ''), ans: S.copies[i].ans.slice(), key: S.keys[S.copies[i].v] || [],
+    altLabel: 'Supprimer cette copie', alt: 'del',
+    onOk: a => { S.copies[i].ans = a; save(); renderRes(); },
+    onAlt: () => { S.copies.splice(i, 1); save(); renderRes(); flash('Copie supprimée. Les suivantes sont renumérotées.'); }
+  });
+};
+$('bUndo').onclick = () => { S.copies.pop(); save(); renderRes(); locked = false; resetStable(); flash('Dernière copie supprimée. Repassez la feuille si besoin.'); };
+$('keys').onclick = e => { const b = e.target.closest('button[data-v]'); if (!b) return; const v = +b.dataset.v; editKey(v, S.keys[v] || Array(S.nq).fill(-1), false, () => {}); };
+let newArm = 0;
+$('bNew').onclick = () => {
+  if (Date.now() - newArm > 3000) { newArm = Date.now(); $('bNew').textContent = 'Toucher encore pour effacer'; setTimeout(() => $('bNew').textContent = 'Nouvelle série', 3000); return; }
+  S.copies = []; S.keys = [null, null, null, null]; save(); $('bNew').textContent = 'Nouvelle série'; showSetup();
+};
+function table(sep, dec) {
+  const head = ['Copie', 'Sujet', 'Note', 'Sur', 'Note /20'].concat(Array.from({ length: S.nq }, (_, i) => 'Q' + (i + 1)));
+  const num = x => { const v = (Math.round(x * 100) / 100).toString(); return dec ? v.replace('.', ',') : v; };
+  const rows = S.copies.map((c, i) => { const s = score(c); return [i + 1, c.v + 1, num(s), num(maxPts()), num(on20(s))].concat(c.ans.map(a => a === -1 ? '' : letter(a))); });
+  for (let v = 0; v < S.ns; v++) if (S.keys[v]) rows.push(['Corrigé', v + 1, '', '', ''].concat(S.keys[v].map(letter)));
+  return [head].concat(rows).map(r => r.join(sep)).join('\r\n');
+}
+const flash = t => { $('msg').textContent = t; clearTimeout(flash.t); flash.t = setTimeout(() => $('msg').textContent = '', 4000); };
+$('bShare').onclick = async () => {
+  const d = new Date(), stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const name = `notes-qcm-${stamp}.csv`;
+  const blob = new Blob(['﻿' + table(';', true)], { type: 'text/csv' });
+  const file = new File([blob], name, { type: 'text/csv' });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Notes QCM' }); return; }
+  } catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  flash('Fichier ' + name + ' téléchargé.');
+};
+$('bCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText(table('\t', true)); flash('Notes copiées : collez-les dans un tableur ou un mail.'); }
+  catch (e) { flash('Copie impossible dans ce navigateur.'); }
+};
+window.addEventListener('pagehide', stopCam);
+
+showSetup();
+}
+</script>
+</body>
+</html>
